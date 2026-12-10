@@ -17,6 +17,10 @@ Statistical analysis of income inequality in Germany, focusing on regional diffe
 - Statistical analysis and visualization of their relationship.
 - Preparation of presentation materials and synthesis of research findings.
 - Development of the final conclusion.
+<p align="center">
+  <img width="48%" alt="Gini aller Bundesländer" src="https://github.com/user-attachments/assets/667d614a-3ea2-4b23-9c99-51bedba86a33" />
+  <img width="48%" alt="Gini und Säuglingssterblichkeit" src="https://github.com/user-attachments/assets/1da080a0-3a4f-4472-8484-85a1019b30ca" />
+</p>
 
 ## Project Team
 
