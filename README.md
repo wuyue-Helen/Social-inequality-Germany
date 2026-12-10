@@ -1,6 +1,6 @@
 # Social Inequality in Germany
 
-*Collaborative Data Science Project | LMU Munich*
+*Second-year Practical Project | B.Sc. Statistics and Data Science | LMU Munich*
 
 ## Overview
 
