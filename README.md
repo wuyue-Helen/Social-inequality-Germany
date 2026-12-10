@@ -26,6 +26,11 @@ Statistical analysis of income inequality in Germany, focusing on regional diffe
 
 Egor Maksimov · Yue Wu · Simo Wu 
 
+**Project Materials:**
+
+- [Executive Summary](Executive%20Summary.pdf)
+- [Source Code](Presentation_Final.qmd)
+
 ---
 
 *Academic group project at Ludwig Maximilian University of Munich (LMU).*
