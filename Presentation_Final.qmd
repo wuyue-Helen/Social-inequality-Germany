@@ -1,0 +1,869 @@
+---
+title: "Soziale Ungleichheit"
+author: "Egor Maksimov, Yue Wu, Simo Wu, Yihan Qin"
+institute: |
+  Ludwig-Maximilians-Universität München<br>
+  Betreuung: Dr. Sabine Hoffmann, Mona Niethammer
+date: "2026-01-15"
+format: 
+  revealjs: 
+    mathjax: true
+    incremental: true
+    css: customstyle.css
+    embed-resources: true
+    slide-number: c
+editor: visual
+---
+
+```{r setup, include=FALSE}
+library(ggrepel)
+library(tidyverse)
+library(readxl)
+library(scales)
+
+Ginidata <- read.csv("Data/Ginidata.csv")
+excel_file_1 <- "Data/Ginidata (Eurostat).xlsx"
+excel_file_2 <- "Data/A12 Gini Koeffizient bis 2019.xlsx"
+saeuglingssterblichkeit <- read_excel("Data/saeuglingssterblichkeit.xlsx")
+df_main <- read_excel("Data/saeuglingssterblichkeit und gini.xlsx")
+df_bev <- read_excel("Data/bevoelkerungsdichte von Bundeslaendern.xlsx")
+pop_raw <- read_excel(
+  "Data/bevoelkerungsdichte.xlsx",
+  sheet = "Bundesländer_mit_Hauptstädten",
+  skip  = 5
+)
+file_path <- "Data/class_crime.xlsx"
+
+```
+
+## Agenda
+
+::: nonincremental
+1.  Datenbasis
+2.  Terminologie
+3.  Zeitliche Entwicklung
+4.  Regionaler Vergleich der Bundesländer
+5.  Zusammenhang mit sozioökonomischen Faktoren
+    -   Säuglingssterblichkeit
+    -   Gewaltkriminalität
+6.  Fazit
+:::
+
+## Datenbasis
+
+:::: nonincremental
+::: {style="font-size: 0.8em;"}
+-   Gini-Koeffizienten Europa: 2015–2024, Eurostat
+-   Gini-Koeffizienten Deutschland: 2005–2019 und 2023, Statistische Ämter des Bundes und der Länder
+-   Säuglingssterblichkeit: 2023, Statistische Ämter des Bundes und der Länder
+-   Gewaltkriminalität und Bevölkerungsdaten: 2023, Bundeskriminalamt (PKS)
+-   Fläche der Bundesländer (für Bevölkerungsdichte): 2023, Statista
+-   Datenform: Zeitreihen, Querschnittsdaten
+:::
+::::
+
+## Terminologie
+
+<br> <br> **Gini-Koeffizient:** das Standardmaß zur Darstellung der Ungleichheit bei der Verteilung von Einkommen, kann einen Wert zwischen **0** und **1** annehmen <br> <br>
+
+-   **0** : perfekte Gleichheit
+-   **1** : maximale Ungleichheit <br> <br>
+
+## Große EU-Staaten vs. EU-Durchschnitt (2015-2024)
+
+```{r}
+#| label: plot-1-eurostat-1
+#| echo: false
+#| warning: false
+#| fig-width: 14     
+#| fig-height: 7   
+  
+# ==============================================================================
+# Data Processing 
+# ==============================================================================
+# Load raw data
+raw_data_1 <- read_excel(excel_file_1, sheet = "Sheet 1", skip = 7)
+colnames(raw_data_1)[1] <- "Country"
+
+# Pipeline steps:
+# 1. Filter rows for major economies (FR, IT, ES, PL) and EU average (using both English and German names).
+# 2. Remove unnecessary columns ("...") and ensure consistent data types.
+# 3. Reshape data to long format (required structure for ggplot2).
+# 4. Convert percentages to decimal format (divide by 100) and rename regions to German labels.
+# 5. Set specific order for the legend (put EU Average first).
+# 6. Filter for recent years (>= 2015) and remove missing values.
+df_clean_1_1 <- raw_data_1 %>%
+  filter(str_detect(Country, "France|Frankreich|Italy|Italien|Spain|Spanien|Poland|Polen|European Union|Europäische Union")) %>%
+  select(!starts_with("...")) %>%
+  mutate(across(-Country, as.character)) %>%
+  pivot_longer(cols = -Country, names_to = "Year", values_to = "Value") %>%
+  mutate(
+    Year = as.numeric(Year),
+    Value = as.numeric(Value) / 100,
+    Region = case_when(
+      str_detect(Country, "France|Frankreich") ~ "Frankreich",
+      str_detect(Country, "Italy|Italien") ~ "Italien",
+      str_detect(Country, "Spain|Spanien") ~ "Spanien",
+      str_detect(Country, "Poland|Polen") ~ "Polen",
+      TRUE ~ "EU-Durchschnitt (n=27)"
+    ),
+    Region = factor(Region, levels = c("EU-Durchschnitt (n=27)", "Frankreich", "Italien", "Spanien", "Polen"))
+  ) %>%
+  filter(!is.na(Value) & Year >= 2015)
+
+# ==============================================================================
+# Visualization
+# ==============================================================================
+# Line plot.
+# - Fix Y-axis limits (0.25-0.36) to highlight trend details.
+# - Apply custom colors to contrast countries with the EU average.
+ggplot(df_clean_1_1, aes(x = Year, y = Value, color = Region, group = Region)) +
+  geom_line(linewidth = 1.2) + 
+  geom_point(size = 2) +
+  coord_cartesian(ylim = c(0.25, 0.36)) + 
+  scale_color_manual(values = c(
+    "EU-Durchschnitt (n=27)" = "#999999", 
+    "Frankreich"             = "#009E73", 
+    "Italien"                = "#E69F00", 
+    "Spanien"                = "#CC79A7", 
+    "Polen"                  = "#56B4E9"
+  )) +
+  scale_x_continuous(breaks = seq(min(df_clean_1_1$Year), max(df_clean_1_1$Year), 1)) +
+  theme_minimal(base_size = 20) + 
+  theme(
+    legend.position = "right",
+    plot.title = element_text(face = "bold", hjust = 0.5, size = 22),
+    axis.title.y = element_text(margin = margin(r = 15)),
+    axis.title.x = element_text(margin = margin(t = 15))
+  ) +
+  labs(
+    title = "Entwicklung des Gini-Koeffizienten",
+    y = "Gini-Koeffizient",
+    x = "Jahr",
+    color = "Land / Region"
+  )
+```
+
+## Deutschland vs. EU-Durchschnitt (2015-2024)
+
+```{r}
+#| label: plot-1-eurostat-2
+#| echo: false
+#| warning: false
+#| fig-width: 14     
+#| fig-height: 7     
+
+# ==============================================================================
+# Data Processing
+# ==============================================================================
+# Pipeline steps:
+# 1. Filter rows for Germany and European Union (using both English and German names).
+# 2. Remove unnecessary columns ("...") and ensure consistent data types.
+# 3. Reshape data to long format (required structure for ggplot2).
+# 4. Convert percentages to decimal format (divide by 100) and rename regions to German labels.
+# 5. Remove rows with missing values (NAs).
+df_clean_1 <- raw_data_1 %>%
+  filter(str_detect(Country, "Germany|Deutschland") | 
+           str_detect(Country, "European Union|Europäische Union")) %>%
+  select(!starts_with("...")) %>%
+  mutate(across(-Country, as.character)) %>%
+  pivot_longer(cols = -Country, names_to = "Year", values_to = "Value") %>%
+  mutate(
+    Year = as.numeric(Year),
+    Value = as.numeric(Value),
+    Value = Value / 100,
+    Region = case_when(
+      str_detect(Country, "Germany|Deutschland") ~ "Deutschland",
+      TRUE ~ "EU-Durchschnitt (n=27)")) %>%
+  filter(!is.na(Value))
+
+# ==============================================================================
+# Visualization
+# ==============================================================================
+# Line plot.
+# - Fix Y-axis limits (0.25-0.36) to highlight trend details.
+# - Apply custom colors to contrast countries (Black for Germany vs. Grey for EU context).
+ggplot(df_clean_1, aes(x = Year, y = Value, color = Region, group = Region)) +
+  geom_line(linewidth = 1.2) + 
+  geom_point(size = 2) +
+  coord_cartesian(ylim = c(0.25, 0.36)) +
+  scale_color_manual(values = c("Deutschland" = "#000000", 
+                                "EU-Durchschnitt (n=27)" = "#999999")) +
+  scale_x_continuous(breaks = seq(min(df_clean_1$Year), max(df_clean_1$Year), 1)) +
+  theme_minimal(base_size = 20) + 
+  theme(
+    legend.position = "right",
+    plot.title = element_text(face = "bold", hjust = 0.5, size = 22),
+    plot.subtitle = element_text(hjust = 0.5, size = 18),
+    axis.title.y = element_text(margin = margin(r = 15)),
+    axis.title.x = element_text(margin = margin(t = 15))
+  ) +
+  labs(
+    title = "Entwicklung des Gini-Koeffizienten",
+    y = "Gini-Koeffizient",
+    x = "Jahr"
+  ) 
+```
+
+## Geografische Einteilung: Ost und West
+
+![](Data/ost_west_karte.png){fig-align="center"}
+
+## Regionale Ungleichheit: Ost vs. West (2005-2019)
+
+```{r}
+#| label: plot-2-ost-west
+#| echo: false
+#| warning: false
+#| fig-width: 14     
+#| fig-height: 7     
+
+# ==============================================================================
+# Data Processing
+# ==============================================================================
+# Load data and adjust column names manually (due to Excel structure).
+raw_data_2 <- read_excel(excel_file_2, skip = 2)
+colnames(raw_data_2) = raw_data_2[1, ]
+raw_data_2 = raw_data_2[-1, ]
+colnames(raw_data_2)[1] = "Bundesland"
+
+# Remove empty rows and convert value columns to numeric.
+df_clean_2 <- raw_data_2 %>%
+  filter(!is.na(Bundesland)) %>%
+  filter(Bundesland != "Deutschland") %>%
+  mutate(across(-Bundesland, as.numeric))
+
+# Pipeline steps:
+# 1. Filter for East and West regions.
+# 2. Rename to simple "West" and "Ost" labels.
+# 3. Set specific order for the legend (West first).
+# 4. Reshape data to long format (required structure for ggplot2).
+# 5. Convert Year to numeric.
+df_ost_west = df_clean_2 %>%
+  filter(Bundesland == "Früheres Bundesgebiet (ohne Berlin)" | 
+           Bundesland == "Neue Bundesländer (einschl. Berlin)") %>%
+  mutate(Bundesland = case_when(
+    Bundesland == "Früheres Bundesgebiet (ohne Berlin)" ~ "West",
+    Bundesland == "Neue Bundesländer (einschl. Berlin)" ~ "Ost"
+  )) %>%
+  mutate(Bundesland = factor(Bundesland, levels = c("West", "Ost"))) %>%
+  pivot_longer(cols = -Bundesland, names_to = "Jahr", values_to = "Gini") %>%
+  mutate(Jahr = as.numeric(Jahr))
+
+# ==============================================================================
+# Visualization
+# ==============================================================================
+# Line plot
+# - Fix Y-axis limits (0.25-0.32) to highlight the gap.
+# - Apply distinct colors (Blue for West, Red for East).
+ggplot(df_ost_west, aes(x = Jahr, y = Gini, color = Bundesland, group = Bundesland)) +
+  geom_line(linewidth = 1.2) + 
+  geom_point(size = 3) +       
+  scale_color_manual(values = c("West" = "#0055a4", "Ost" = "#E30613")) +
+  coord_cartesian(ylim = c(0.25, 0.32)) + 
+  theme_minimal(base_size = 20) + 
+  theme(
+    legend.position = "right",
+    plot.title = element_text(face = "bold", hjust = 0.5, size = 22),
+    plot.subtitle = element_text(hjust = 0.5, size = 18),
+    axis.title.y = element_text(margin = margin(r = 15)),
+    axis.title.x = element_text(margin = margin(t = 15))
+  ) +
+  scale_x_continuous(breaks = 2005:2019) +
+  labs(
+    title = "Entwicklung des Gini-Koeffizienten",
+    y = "Gini-Koeffizient",
+    x = "Jahr",
+    color = "Region" 
+  ) +
+  theme(
+    axis.text.x = element_text(angle = 0, hjust = 0.5)
+  )
+```
+
+## Veränderung der Ungleichheit nach Bundesländern
+
+```{r}
+#| label: plot-3-bundeslaender
+#| echo: false
+#| warning: false
+#| fig-width: 22     
+#| fig-height: 12     
+
+# ==============================================================================
+# Data Processing
+# ==============================================================================
+# Load data and fix headers manually (due to Excel structure).
+raw_data_3 <- read_excel(excel_file_2, skip = 2)
+colnames(raw_data_3) = raw_data_3[1, ]
+raw_data_3 = raw_data_3[-1, ]
+colnames(raw_data_3)[1] = "Bundesland"
+
+# Define vector of East German states for manual categorization.
+ost_laender <- c("Berlin", "Brandenburg", "Mecklenburg-Vorpommern", "Sachsen", "Sachsen-Anhalt", "Thüringen")
+
+# Remove empty rows and convert value columns to numeric.
+df_3 <- raw_data_3 %>%
+  filter(!is.na(Bundesland)) %>%
+  mutate(across(-Bundesland, as.numeric))
+
+# Detect the start and end years from the data.
+years <- colnames(df_3)[-1] 
+start_year <- min(years)        
+end_year <- max(years)          
+
+# Pipeline steps:
+# 1. Select columns for the first and last year (based on detected range).
+# 2. Calculate percentage change. Formula: ((End - Start) / Start) * 100.
+# 3. Generate labels with explicit signs (adding '+' and '%') and assign "Ost"/"West" categories.
+df_clean_3 <- df_3 %>%
+  filter(!str_detect(Bundesland, "Deutschland|Früheres|Neue|Nachrichtlich|Mikrozensus|Äquivalenzeinkommen")) %>%
+  select(Bundesland, Start = all_of(start_year), End = all_of(end_year)) %>%
+  mutate(
+    Change_Percent = ((End - Start) / Start) * 100,
+    Label = ifelse(round(Change_Percent, 1) == 0, "0%", 
+                   sprintf("%+d%%", round(Change_Percent, 0))),
+    Region = ifelse(Bundesland %in% ost_laender, "Ost", "West"))
+
+# ==============================================================================
+# Visualization
+# ==============================================================================
+# Horizontal bar plot displaying percentage change.
+# - Flip coordinates (coord_flip) to make state names readable.
+# - Adjust label position dynamically (outside for positive, inside for negative).
+ggplot(df_clean_3, aes(x = reorder(Bundesland, Change_Percent), y = Change_Percent, fill = Region)) +
+  geom_col(width = 0.7) +
+  coord_flip() +
+  geom_text(aes(label = Label), 
+            hjust = ifelse(df_clean_3$Change_Percent >= 0, -0.1, 1.05),       
+            size = 8,           
+            fontface = "bold") + 
+scale_fill_manual(values = c("Ost" = "#E30613", 
+                                "West" = "#004B93")) +
+  expand_limits(y = max(df_clean_3$Change_Percent) + 5) +
+  theme_minimal(base_size = 22) + 
+  theme(
+    legend.position = "right",
+    plot.title = element_text(face = "bold", hjust = 0.5, size = 32),
+    legend.text = element_text(size = 24),
+    plot.subtitle = element_text(hjust = 0.5, size = 30),
+    axis.title.y = element_text(margin = margin(r = 15)),
+    axis.title.x = element_text(margin = margin(t = 15))
+  ) +
+  labs(
+    title = "Prozentuale Veränderung des Gini-Koeffizienten 2005 vs. 2019",
+    y = "",
+    x = "", 
+    fill = "Tendenz"
+  ) +
+  theme(
+    panel.grid = element_blank(),       
+    axis.text.x = element_blank(),      
+    axis.ticks = element_blank(),
+    axis.text.y = element_text(size = 22, margin = margin(r = 100))
+  )
+```
+
+# 3. Vergleich der Gini-Koeffizienten auf Bundeslandebne
+
+## Regionale soziale Ungleichheit
+
+::: fragment
+Varianz = 0.00060625
+:::
+
+```{r fig.width=7, fig.height=4, dpi=300, echo=FALSE, fig.align='center', message=FALSE}
+
+# ==============================================================================
+# Data Processing
+# ==============================================================================
+# Remove rows (indices 1, 2, 3, 20) and rows with missing values.
+DataOmitRow <- Ginidata[c(-1, -2, -3, -20), ]
+CleanDataNA <- na.omit(DataOmitRow)
+
+# Rename columns.
+RenameData <- setNames(CleanDataNA, c("Bundesland", "2005", "2006", "2007", "2008", "2009", "2010", "2011", "2012", 
+                      "2013", "2014", "2015", "2016", "2017", "2018", "2019", "2020", "2021", "2022", "2023"))
+
+# Convert key columns to numeric and replace German umlauts (ü/ö -> ue/oe).
+EndData <- RenameData
+EndData$`2005` <- as.numeric(EndData$`2005`)
+EndData$`2020` <- as.numeric(EndData$`2020`)
+EndData$`2023` <- as.numeric(EndData$`2023`)
+EndData$Bundesland[c(1,16)] <- c("Baden-Wuerttemberg", "Thueringen")
+EndData <- as.data.frame(EndData)
+
+# Create subsets.
+subData1 <- subset(EndData, Bundesland %in% c("Berlin", "Hamburg", "Hessen"))
+subData2 <- subset(EndData, Bundesland %in% c("Thueringen", "Sachsen"))
+
+subData3 <- subset(EndData, Bundesland %in% c("Baden-Wuerttemberg", "Bayern", "Saarland",
+                                              "Rheinland-Pfalz", "Hessen", "Nordrhein-Westfalen",
+                                              "Niedersachsen", "Bremen", "Hamburg",
+                                              "Schleswig-Holstein", "Sachsen"))
+
+subData4 <- subset(EndData, Bundesland %in% c("Thueringen", "Sachsen",
+                                              "Sachsen-Anhalt", "Berlin", "Brandenburg", 
+                                              "Mecklenburg-Vorpommern"))
+
+# ==============================================================================
+# Visualization
+# ==============================================================================
+# Dot plot with full scale (Standard View).
+# - Set Y-axis to full range (0-1) to show the overall picture.
+ggplot(EndData, aes(x = factor(Bundesland, levels = c("Thueringen", "Sachsen", "Sachsen-Anhalt", "Mecklenburg-Vorpommern", 
+                                                      "Brandenburg", "Baden-Wuerttemberg", "Niedersachsen", "Saarland",
+                                                      "Rheinland-Pfalz", "Bayern", "Schleswig-Holstein", "Bremen",
+                                                      "Nordrhein-Westfalen", "Hessen", "Hamburg", "Berlin")), y = `2023`, group = 1)) +
+       geom_point() +
+       scale_y_continuous(limits = c(0, 1)) +
+       labs(
+         title = "Gini-Koeffizienten in allen Bundesländern im Jahr 2023",
+         x = "Bundeslaender in Deutschland",
+         y = "Gini-Koeffizient im Jahr 2023"
+       ) +
+       theme_bw() +
+       theme(axis.text.x = element_text(angle = 55, vjust = 0.9, hjust = 0.9),plot.title = element_text(
+       face = "bold", hjust = 0.5) )
+```
+
+## Regionale soziale Ungleichheit
+
+::: fragment
+Mittelwert = 0.29
+:::
+
+```{r echo=FALSE, fig.align='center', fig.height=4, fig.width=7, dpi=300, message=FALSE}
+# ==============================================================================
+# Visualization
+# ==============================================================================
+# Dot plot with zoomed view.
+# - Zoom in the Y-axis (0.25-0.32) to show small differences clearly.
+ggplot(EndData, aes(x = factor(Bundesland, levels = c("Thueringen", "Sachsen", "Sachsen-Anhalt", "Mecklenburg-Vorpommern", 
+                                                      "Brandenburg", "Baden-Wuerttemberg", "Niedersachsen", "Saarland",
+                                                      "Rheinland-Pfalz", "Bayern", "Schleswig-Holstein", "Bremen",
+                                                      "Nordrhein-Westfalen", "Hessen", "Hamburg", "Berlin")),
+                    y = `2023`, group = 1)) +
+  geom_point() +
+  scale_y_continuous(breaks = seq(0.25, 0.32, by = 0.01)) +
+  labs(
+    title = "Gini-Koeffizienten in allen Bundesländern im Jahr 2023",
+    x = "Bundeslaender in Deutschland",
+    y = "Gini-Koeffizient im Jahr 2023"
+  ) +
+  theme_bw() +
+  theme(axis.text.x = element_text(angle = 55, vjust = 0.9, hjust = 0.9), plot.title = element_text(
+       face = "bold", hjust = 0.5))
+```
+
+## Soziale Ungleichheit: West und Ost
+
+::: fragment
+[Median von Westdeutschland: 0.30; Median von Ostdeutschland: 0.26]{style="font-size: 70%; white-space: nowrap;"}
+:::
+
+```{r echo=FALSE, fig.align='center', fig.width=9, fig.height=5}
+# ==============================================================================
+# Visualization
+# ==============================================================================
+# Dot plot.
+# - Group states manually on the X-axis (West vs. East) for clear separation.
+# - Color-code regions (Blue for West, Red for East) to highlight the division.
+#| class: stretch
+ggplot(
+  EndData,
+  aes(
+    x = factor(
+      Bundesland,
+      levels = c(
+        "Baden-Wuerttemberg", "Saarland", "Niedersachsen",
+        "Rheinland-Pfalz", "Bayern", "Schleswig-Holstein",
+        "Nordrhein-Westfalen", "Bremen", "Hamburg", "Hessen",
+        "Thueringen", "Sachsen", "Sachsen-Anhalt",
+        "Mecklenburg-Vorpommern", "Brandenburg", "Berlin"
+      )
+    ),
+    y = `2023`,
+    group = 1
+  )
+) +
+geom_point() +
+geom_point(
+  data = subData3,
+  aes(x = Bundesland, y = `2023`, color = "West")
+) +
+geom_point(
+  data = subData4,
+  aes(x = Bundesland, y = `2023`, color = "Ost")
+) +
+scale_color_manual(
+  name = "Region",
+  values = c("West" = "blue", "Ost" = "red")
+) +
+scale_y_continuous(breaks = seq(0.25, 0.32, by = 0.01)) +
+labs(
+  title = "Gini-Koeffizienten in Ost- und Westdeutschland im Jahr 2023",
+  x = "West vs. Ost",
+  y = "Gini-Koeffizient im Jahr 2023"
+) +
+theme_bw() +
+theme(
+  axis.text.x = element_text(angle = 55, vjust = 0.9, hjust = 0.9),plot.title = element_text(
+       face = "bold", hjust = 0.5)
+)
+
+```
+
+# 4. Zusammenhang zwischen soziale Ungleichheit und Faktoren: Gesundheit und Kriminalität
+
+## Säuglingssterblichkeitsrate
+
+```{r}
+# ==============================================================================
+# Visualization
+# ==============================================================================
+# Bar plot displaying infant mortality rates (2023).
+# - Sort states by mortality rate (lowest to highest).
+# - Add text labels above bars and rotate X-axis labels for readability.
+ggplot(
+  saeuglingssterblichkeit,
+  aes( x = reorder(bundesland, saeuglingssterblichkeit_2023),
+       y = saeuglingssterblichkeit_2023,
+       label = saeuglingssterblichkeit_2023 )) +
+  geom_col(fill = "steelblue") +
+  geom_text(vjust = -0.3, size = 3) +
+  labs( title = "Säuglingssterblichkeitsrate aller Bundesländer",
+        y = "Säuglingssterblichkeit (pro 1.000 Lebendgeborene)") +
+  theme_minimal() +
+  theme( plot.title = element_text(hjust = 0.5, size = 20),
+         panel.border = element_rect(color = "black", fill = NA),
+         axis.line.y = element_line(color = "black"),
+         axis.ticks.y = element_line(color = "black"),
+         axis.ticks.length = unit(0.25, "cm"),
+         axis.title.x = element_blank(),
+         axis.title.y = element_text(size = 12, margin = margin(r = 15)),
+         axis.text.x = element_text(size = 12, angle = 45, hjust = 1))
+
+```
+
+::: {style="position:absolute; right:20px; bottom:10px; font-size:25px; color:#444;"}
+Daten: 2023
+:::
+
+## Gini und Säuglingssterblichkeitsrate
+
+```{r}
+# ==============================================================================
+# Data Processing
+# ==============================================================================
+# Pipeline steps:
+# 1. Rename the second column to "bev_dichte" (population density).
+# 2. Join the main dataset with population density data.
+df_bev <- df_bev %>% rename(bev_dichte = 2)
+df_final <- df_main %>%
+  left_join(df_bev, by = "bundesland")
+
+```
+
+```{r}
+# ==============================================================================
+# Visualization
+# ==============================================================================
+# Scatter plot correlating infant mortality and Gini coefficient.
+# - Use bubble size to represent population density.
+# - Use text labels (geom_text_repel) to identify states without overlapping.
+ggplot(
+  df_final,
+  aes( x = gini_2023,
+       y = saeuglingssterblichkeit_2023,
+       size = bev_dichte)) +
+  geom_point(alpha = 0.7, color = "purple") +
+  geom_text_repel(aes(label = bundesland),
+    size = 3,
+    force = 2,
+    box.padding = 0.7,
+    point.padding = 1,
+    segment.color = NA,
+    show.legend = FALSE) +
+  scale_size_area(name = "Bevölkerungsdichte\n(Einwohner je km²)",
+                  breaks = median(df_final$bev_dichte, na.rm = TRUE),
+                  labels = "",
+                  max_size = 14) +
+  labs( title = "Gini-Koeffizient und Säuglingssterblichkeitsrate in den Bundesländern",
+        x = "Gini-Koeffizient",
+        y = "Säuglingssterblichkeit (pro 1.000 Geburten)") +
+  theme_minimal(base_size = 15) +
+  theme( plot.title   = element_text(face = "bold", hjust = 0.5),
+         panel.border = element_rect(color = "black", fill = NA),
+         axis.title.x = element_text(margin = margin(t = 12)),
+         axis.title.y = element_text(margin = margin(r = 12)),
+         legend.position = "right")
+
+```
+
+::: {style="position:absolute; right:20px; bottom:10px; font-size:25px; color:#444;"}
+Daten: 2023
+:::
+
+```{r}
+#| include: false
+# ==============================================================================
+# Data Processing
+# ==============================================================================
+# Pipeline steps:
+# 1. Clean population data by removing file headers and standardizing state names.
+# 2. Load crime statistics, filter valid rows, and format crime codes.
+# 3. Categorize crimes using a custom classification function.
+# 4. Create a reference table for Gini coefficients manually.
+# 5. Calculate total crimes per state, merge with population, and calculate rate per 100k inhabitants.
+
+
+# Step 1: Clean population data
+col1 <- names(pop_raw)[1]
+col2 <- names(pop_raw)[2]
+col4 <- names(pop_raw)[4]
+col7 <- names(pop_raw)[7]
+pop_excel <- pop_raw %>%
+  filter(is.na(.data[[col2]])) %>%
+  filter(!is.na(.data[[col1]])) %>%
+  slice(1:16) %>%
+  transmute(
+    Bundesland = str_remove(as.character(.data[[col1]]), "^\\d+\\s+"),
+    population = as.numeric(.data[[col4]]),
+    density    = as.numeric(.data[[col7]])
+  )
+
+# Step 2: Crime Data Loading
+raw <- read_excel(file_path, skip = 60, .name_repair = "minimal") %>%
+  select(1:5)
+names(raw) <- c("code", "offense", "bundesland", "sex", "n")
+data_x <- raw %>%
+  filter(
+    !is.na(code),
+    !is.na(bundesland),
+    !is.na(sex),
+    !is.na(n),
+    sex == "X",
+    bundesland != "Bundesrepublik Deutschland"
+  ) %>%
+  mutate(code = str_pad(as.character(code), 6, pad = "0"))
+summary_codes <- c(
+  "890000","891000","891100","892000","892500",
+  "893000","893100","893200","893300","893400","893500","893600",
+  "895000","896000","897000","897100",
+  "898000","898100","898200","898300",
+  "899500","943520","972500",
+  "973000","973010","973020","973030","973040",
+  "973060","973070","973080","973090","973172"
+)
+data_x <- data_x %>%
+  filter(!code %in% summary_codes)
+
+# Step 3: Crime Classification
+classify_crime <- function(code, offense) {
+  p2 <- substr(code, 1, 2)
+  case_when(
+    p2 %in% c("00","01","02","03","11","21","22","23") |
+      str_detect(offense, "Raub|Körperverletzung|Tötung|gegen das Leben") ~
+      "Gewaltkriminalität",
+    p2 == "73" |
+      str_detect(offense, "Rauschgift|BtMG") ~
+      "Rauschgiftkriminalität",
+    str_detect(offense, "Diebstahl|Betrug|Hehlerei|Unterschlagung") ~
+      "Vermögensdelikte",
+    code == "899000" |
+      str_detect(offense, "Straßenkriminalität") ~
+      "Straßenkriminalität",
+    TRUE ~ "Sonstige"
+  )
+}
+data_x <- data_x %>%
+  mutate(category = classify_crime(code, offense))
+
+# Step 4: Gini Reference Table
+gini_2023 <- tribble(
+  ~Bundesland, ~gini,
+  "Baden-Württemberg", 0.29,
+  "Bayern", 0.30,
+  "Berlin", 0.32,
+  "Brandenburg", 0.27,
+  "Bremen", 0.31,
+  "Hamburg", 0.32,
+  "Hessen", 0.32,
+  "Mecklenburg-Vorpommern", 0.26,
+  "Niedersachsen", 0.29,
+  "Nordrhein-Westfalen", 0.31,
+  "Rheinland-Pfalz", 0.29,
+  "Saarland", 0.29,
+  "Sachsen", 0.25,
+  "Sachsen-Anhalt", 0.26,
+  "Schleswig-Holstein", 0.30,
+  "Thüringen", 0.25
+)
+
+# Step 5: Calculating Final Rates
+by_state_cat <- data_x %>%
+  group_by(bundesland, category) %>%
+  summarise(n_total = sum(n), .groups = "drop")
+data_plot <- by_state_cat %>%
+  left_join(gini_2023, by = c("bundesland" = "Bundesland")) %>%
+  left_join(pop_excel, by = c("bundesland" = "Bundesland")) %>%
+  mutate(rate_100k = n_total / population * 100000)
+violence_df <- data_plot %>%
+  filter(category == "Gewaltkriminalität")
+```
+
+## Gewaltkriminalitätsrate
+
+```{R}
+# ==============================================================================
+# Visualization
+# ==============================================================================
+# Bar plot displaying violent crime rates.
+# - Sort states by crime rate (lowest to highest).
+# - Add text labels above bars and rotate X-axis labels for readability.
+ggplot(
+  violence_df %>%
+    mutate(bundesland = fct_reorder(bundesland, rate_100k)),
+  aes(x = bundesland, y = rate_100k)
+) +
+  geom_col(
+    fill = "steelblue",
+    width = 0.9 
+  ) +
+  geom_text(
+    aes(label = comma(round(rate_100k, 1))),
+    vjust = -0.3,
+    size = 3
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.1))
+  ) +
+  labs(
+    title = "Gewaltkriminalität: Tatverdächtige pro 100.000 Einwohner",
+    x = NULL,
+    y = "Gewaltkriminalität (pro 100.000 Einwohner)"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(
+    plot.title = element_text(
+      hjust = 0.5,
+      size = 20
+    ),
+    axis.title.y = element_text(
+      size = 12,
+      margin = margin(r = 15)
+    ),
+    axis.text.x = element_text(
+      size = 12,
+      angle = 45,
+      hjust = 1
+    ),
+    panel.border = element_rect(
+      colour = "black",
+      fill = NA
+    ),
+    panel.grid.minor = element_blank()
+  ) +
+  coord_cartesian(clip = "off")
+```
+
+::: {style="position:absolute; right:20px; bottom:10px; font-size:25px; color:#444;"}
+Daten: 2023
+:::
+
+## Gini und Gewaltkriminalität
+
+```{R}
+# ==============================================================================
+# Visualization
+# ==============================================================================
+# Scatter plot correlating violent crime rates and Gini coefficient.
+# - Define custom axis limits to frame the data points optimally.
+# - Use bubble size to represent population density.
+# - Use text labels to identify states without overlapping.
+x_min <- min(violence_df$gini,      na.rm = TRUE) - 0.005
+x_max <- max(violence_df$gini,      na.rm = TRUE) + 0.005
+y_min <- min(violence_df$rate_100k, na.rm = TRUE) - 200
+y_max <- max(violence_df$rate_100k, na.rm = TRUE) + 200
+ggplot(
+  violence_df,
+  aes(
+    x    = gini,
+    y    = rate_100k,
+    size = density
+  )
+) +
+  geom_point(alpha = 0.7, colour = "purple") +
+  geom_text_repel(
+    aes(label = bundesland),
+    size = 3,
+    max.overlaps = Inf,
+    segment.color = NA,
+    show.legend = FALSE
+  ) +
+  scale_size_area(
+    name = "Bevölkerungsdichte\n(Einwohner je km²)",
+    breaks = median(violence_df$density, na.rm = TRUE),
+    labels = "",
+    max_size = 14
+  ) +
+  scale_x_continuous(limits = c(x_min, x_max)) +
+  scale_y_continuous(limits = c(y_min, y_max)) +
+  labs(
+    title = "Gini-Koeffizient und Gewaltkriminalitätsrate in den Bundesländern",
+    x = "Gini-Koeffizient",
+    y = "Gewaltkriminalität (pro 100.000 Einwohner)"
+  ) +
+  theme_minimal(base_size = 15) +
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    panel.border = element_rect(colour = "black", fill = NA),
+    panel.grid = element_blank()
+  )
+```
+
+::: {style="position:absolute; right:20px; bottom:10px; font-size:25px; color:#444;"}
+Daten: 2023
+:::
+
+## Fazit
+
+::: nonincremental
+-   **Deutschland im europäischen Vergleich:** relativ niedriges Ungleichheitsniveau
+
+-   **Zeitliche Entwicklung:** Kein einheitlicher Trend, sondern unterschiedliche Verläufe in den Bundesländern
+
+-   **Ost-West-Gefälle:** Tendenziell höhere Ungleichheit in Westdeutschland
+
+-   **Situation 2023:** Nur geringe Unterschiede in der Ungleichheit zwischen den Bundesländern (0,25 – 0,32)
+
+-   **Zusammenhang:** Ungleichheit korreliert mit Gesundheit und Kriminalität (beeinflusst durch Bevölkerungsdichte)
+:::
+
+## Limitation
+
+::: nonincremental
+-   **Methodische Unschärfe:** Kleine Veränderungen des Gini-Koeffizienten können durch Rundungen verdeckt sein
+
+-   **Komplexität:** Soziale Ungleichheit ist ein multidimensionales Phänomen mit vielen weiteren Einflussfaktoren
+
+-   **Fokus:** Analyse beschränkt sich auf zwei ausgewählte Indikatoren (Gesundheit, Kriminalität)
+
+-   **Kausalität:** Die gezeigten Korrelationen beweisen keinen kausalen Zusammenhang (Correlation $\neq$ Causation)
+:::
+
+## Datenquellen
+
+:::: nonincremental
+::: {style="font-size: 0.8em;"}
+-   Statistische Ämter des Bundes und der Länder: Säuglingssterblichkeit im Jahr 2023
+-   Statistische Ämter des Bundes und der Länder: Gini-Koeffizient zur Einkommensverteilung im Jahr 2023
+-   Statistische Ämter des Bundes und der Länder: A.12 Gini-Koeffizient der Äquivalenzeinkommen
+-   Statista: Fläche der deutschen Bundesländer
+-   Bundeskriminalamt: PKS 2023 Länder - Tatverdächtigentabellen
+-   Bundeskriminalamt: PKS 2023 - Bevölkerungsdaten
+-   Bundeskriminalamt: PKS 2023 - Interpretationshilfen
+-   Eurostat: Gini coefficient of equivalised disposable income by age
+:::
+::::
